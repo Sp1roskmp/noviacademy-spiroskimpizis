@@ -1,1 +1,4 @@
-﻿Console.WriteLine("Hello, World!");
+﻿<Solution>
+    <Project Path= "WorldRank/WorldRank.csproj" />"
+
+</ Solution >
