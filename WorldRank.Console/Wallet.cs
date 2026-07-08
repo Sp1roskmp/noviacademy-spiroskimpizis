@@ -1,5 +1,7 @@
 namespace WorldRank;
 
+using WorldRank.Exceptions;
+
 public class Wallet
 {
     // Balance has a private setter to prevent external modification, ensuring encapsulation.
@@ -34,7 +36,7 @@ public class Wallet
         if (amount <= 0)
             throw new ArgumentOutOfRangeException(nameof(amount), "Withdrawal amount must be positive.");
         if (amount > Balance)
-            throw new InvalidOperationException("Insufficient funds — balance cannot go negative.");
+            throw new InsufficientFundsException(Balance, amount);
 
         Balance -= amount;
     }

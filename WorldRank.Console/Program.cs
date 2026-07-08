@@ -1,7 +1,19 @@
 using WorldRank;
+using WorldRank.Exceptions;
+using Microsoft.Extensions.Logging;
+using NLog.Extensions.Logging;
 
 IPlayerRepository playerRepo = new InMemoryPlayerRepository();
 IWalletRepository walletRepo = new InMemoryWalletRepository();
+
+using var loggerFactory = LoggerFactory.Create(builder =>
+{
+    builder.ClearProviders();
+    builder.SetMinimumLevel(LogLevel.Trace);
+    builder.AddNLog("nlog.config");
+});
+
+var walletService = new WalletService(walletRepo, loggerFactory.CreateLogger<WalletService>());
 
 while (true)
 {
@@ -132,12 +144,12 @@ void AddWallet()
 
     try
     {
-        walletRepo.Add(new Wallet(currency, balance), id);
+        walletService.AddWallet(id, currency, balance);
         Console.WriteLine("Wallet added successfully.");
     }
-    catch (InvalidOperationException ex)
+    catch (WalletException ex)
     {
-        Console.WriteLine(ex.Message);
+        Console.WriteLine($"Error: {ex.Message}");
     }
 }
 
