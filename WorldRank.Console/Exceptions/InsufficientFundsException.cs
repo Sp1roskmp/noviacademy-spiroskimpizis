@@ -1,14 +1,13 @@
-namespace WorldRank.Exceptions;
-
-public class InsufficientFundsException : WalletException
+namespace WorldRank.Console.Exceptions
 {
-    public decimal Balance { get; }
-    public decimal Requested { get; }
+	public class InsufficientFundsException : WalletException
+	{
+		public decimal AttemptedBalance { get; }
 
-    public InsufficientFundsException(decimal balance, decimal requested)
-        : base($"Insufficient funds: balance is {balance}, but {requested} was requested.")
-    {
-        Balance = balance;
-        Requested = requested;
-    }
+		public InsufficientFundsException(decimal attemptedBalance)
+			: base($"Insufficient funds: wallet balance cannot be negative (attempted balance: {attemptedBalance}).")
+		{
+			AttemptedBalance = attemptedBalance;
+		}
+	}
 }

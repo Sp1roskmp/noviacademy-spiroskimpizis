@@ -1,9 +1,13 @@
-namespace WorldRank.Exceptions;
-
-// Base type for every wallet-domain error. Catching this catches the whole family.
-public class WalletException : Exception
+namespace WorldRank.Console.Exceptions
 {
-    public WalletException() { }
-    public WalletException(string message) : base(message) { }
-    public WalletException(string message, Exception inner) : base(message, inner) { }
+	public abstract class WalletException : Exception
+	{
+		protected WalletException(string message) : base(message)
+		{
+		}
+
+		protected WalletException(string message, Exception innerException) : base(message, innerException)
+		{
+		}
+	}
 }
