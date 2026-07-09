@@ -1,4 +1,7 @@
-namespace WorldRank.Domain;
+using WorldRank.Domain.Enums;
+using WorldRank.Domain.Exceptions;
+
+namespace WorldRank.Domain.Entities;
 
 public class Wallet : IWallet
 {
@@ -54,6 +57,16 @@ public class Wallet : IWallet
             throw new InsufficientFundsException(newBalance);
 
         Balance = newBalance;
+    }
+
+    public void ForceSubtractFunds(decimal amount)
+    {
+        if (amount <= 0)
+            throw new InvalidAmountException(amount);
+
+        // Forced deduction (penalty / chargeback): allowed to drive the balance negative
+        // and bypasses the blocked flag on purpose.
+        Balance -= amount;
     }
 
     public override string ToString() => $"Balance -> {Balance} Currency -> {Currency} IsBlocked -> {IsBlocked}";

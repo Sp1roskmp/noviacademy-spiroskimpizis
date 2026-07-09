@@ -1,4 +1,6 @@
-namespace WorldRank.Domain;
+using WorldRank.Domain.Enums;
+
+namespace WorldRank.Domain.Entities;
 
 public interface IWallet
 {
@@ -12,4 +14,5 @@ public interface IWallet
     void SetBalance(decimal balance);
     void Deposit(decimal amount);
     void Withdraw(decimal amount);
+    void ForceSubtractFunds(decimal amount); 
 }

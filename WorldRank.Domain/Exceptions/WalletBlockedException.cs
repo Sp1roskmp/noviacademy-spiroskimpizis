@@ -1,4 +1,6 @@
-namespace WorldRank.Domain;
+using WorldRank.Domain.Enums;
+
+namespace WorldRank.Domain.Exceptions;
 
 public class WalletBlockedException : WalletException
 {

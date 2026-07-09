@@ -1,4 +1,4 @@
-namespace WorldRank.Domain;
+namespace WorldRank.Domain.Exceptions;
 
 public abstract class WalletException : Exception
 {
