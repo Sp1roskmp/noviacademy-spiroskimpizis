@@ -1,3 +1,6 @@
 <Solution>
   <Project Path="WorldRank/WorldRank.csproj" />
+  <Project Path="WorldRank.Domain/WorldRank.Domain.csproj" />
+  <Project Path="WorldRank.Application/WorldRank.Application.csproj" />
+  <Project Path="WorldRank.Infrastructure/WorldRank.Infrastructure.csproj" />
 </Solution>
