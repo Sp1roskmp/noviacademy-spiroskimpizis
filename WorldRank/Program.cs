@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using NLog;
 using WorldRank;
@@ -5,14 +6,24 @@ using WorldRank.Application.Services;
 
 var logger = LogManager.GetCurrentClassLogger();
 
+// Connection string lives in appsettings.json — never hard-coded.
+var configuration = new ConfigurationBuilder()
+	.SetBasePath(AppContext.BaseDirectory)
+	.AddJsonFile("appsettings.json")
+	.Build();
+var connectionString = configuration.GetConnectionString("WorldRank")
+	?? throw new InvalidOperationException("Connection string 'WorldRank' not found in appsettings.json.");
+
 // Composition root: register every layer's services, then build the container.
 var services = new ServiceCollection();
-services.AddWorldRank();
+services.AddWorldRank(connectionString);
 
 using var provider = services.BuildServiceProvider();
 
-var playerService = provider.GetRequiredService<PlayerService>();
-var walletService = provider.GetRequiredService<WalletService>();
+// One scope for this console run — the scoped DbContext lives inside it.
+using var scope = provider.CreateScope();
+var playerService = scope.ServiceProvider.GetRequiredService<PlayerService>();
+var walletService = scope.ServiceProvider.GetRequiredService<WalletService>();
 
 logger.Info("Application started.");
 
@@ -35,6 +46,7 @@ while (true)
 	Console.WriteLine("12. Unblock wallet");
 	Console.WriteLine("13. Update wallet balance");
 	Console.WriteLine("14. Apply funds operation (strategy)");
+	Console.WriteLine("15. Bulk upsert wallets (Dapper MERGE)");
 	Console.WriteLine("0. Exit");
 	Console.Write("> ");
 
@@ -54,6 +66,7 @@ while (true)
 		"12" => walletService.UnblockWallet,
 		"13" => walletService.UpdateWalletBalance,
 		"14" => walletService.ApplyFundsStrategy,
+		"15" => walletService.BulkUpsertWallets,
 		"0" => null,
 		_ => () => Console.WriteLine("Unknown option.")
 	};

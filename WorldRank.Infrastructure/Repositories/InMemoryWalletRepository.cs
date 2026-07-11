@@ -78,4 +78,10 @@ public class InMemoryWalletRepository : IWalletRepository
 
         return wallet;
     }
+
+    public void Update(Wallet wallet)
+    {
+        // In-memory objects are mutated in place — nothing extra to persist.
+        _logger.LogInformation("Player {PlayerId} {Currency} wallet persisted (balance {Balance})", wallet.PlayerId, wallet.Currency, wallet.Balance);
+    }
 }

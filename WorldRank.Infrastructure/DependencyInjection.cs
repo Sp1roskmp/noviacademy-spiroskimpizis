@@ -1,16 +1,26 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using WorldRank.Application.Interfaces;
+using WorldRank.Infrastructure.Persistence;
+using WorldRank.Infrastructure.Persistence.Context;
 using WorldRank.Infrastructure.Repositories;
 
 namespace WorldRank.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services)
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString)
     {
-        // In-memory repositories hold state, so they must live for the whole app (Singleton).
-        services.AddSingleton<IPlayerRepository, InMemoryPlayerRepository>();
-        services.AddSingleton<IWalletRepository, InMemoryWalletRepository>();
+        // DbContext is Scoped by default — one unit of work per scope.
+        // NEVER a singleton: the change tracker is not thread-safe.
+        services.AddDbContext<WorldRankDbContext>(options => options.UseSqlServer(connectionString));
+
+        // EF Core repositories replace the in-memory ones — Application and Domain unchanged.
+        services.AddScoped<IPlayerRepository, EfPlayerRepository>();
+        services.AddScoped<IWalletRepository, EfWalletRepository>();
+
+        // Dapper MERGE upsert opens its own connection per call.
+        services.AddSingleton<IBulkWalletUpsert>(new BulkWalletUpsert(connectionString));
 
         return services;
     }

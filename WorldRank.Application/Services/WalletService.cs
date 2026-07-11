@@ -10,17 +10,20 @@ public class WalletService
 {
     private readonly IWalletRepository _walletRepository;
     private readonly IPlayerRepository _playerRepository;
+    private readonly IBulkWalletUpsert _bulkWalletUpsert;
     private readonly ILogger<WalletService> _logger;
     private readonly IReadOnlyDictionary<FundsOperation, IFundsStrategy> _fundsStrategies;
 
     public WalletService(
         IWalletRepository walletRepository,
         IPlayerRepository playerRepository,
+        IBulkWalletUpsert bulkWalletUpsert,
         IEnumerable<IFundsStrategy> strategies,
         ILogger<WalletService> logger)
     {
         _walletRepository = walletRepository;
         _playerRepository = playerRepository;
+        _bulkWalletUpsert = bulkWalletUpsert;
         _logger = logger;
 
         // Index every registered strategy by the operation it implements.
@@ -202,10 +205,45 @@ public class WalletService
         {
             var wallet = _walletRepository.GetWallet(playerId.Value, currency.Value);
             strategy.Execute(wallet, amount.Value);
+            _walletRepository.Update(wallet); // persist the strategy's mutation
             _logger.LogInformation("Applied {Strategy} of {Amount} to player {PlayerId} {Currency} wallet (balance {Balance})",
                 strategy.GetType().Name, amount, playerId, currency, wallet.Balance);
             Console.WriteLine($"{operation} operation applied.");
         });
+    }
+
+    public void BulkUpsertWallets()
+    {
+        var playerId = Prompts.PromptPlayerId();
+        if (playerId is null)
+            return;
+
+        if (_playerRepository.FindPlayer(playerId.Value) is null)
+        {
+            Console.WriteLine("No player found.");
+            return;
+        }
+
+        var eurBalance = Prompts.PromptAmount("EUR balance");
+        if (eurBalance is null)
+            return;
+
+        var usdBalance = Prompts.PromptAmount("USD balance");
+        if (usdBalance is null)
+            return;
+
+        // A batch of rows -> ONE Dapper MERGE per row inside a single transaction.
+        // Existing wallets are updated, missing ones inserted (upsert).
+        var rows = new List<WalletUpsertRow>
+        {
+            new(playerId.Value, "EUR", eurBalance.Value, IsBlocked: false),
+            new(playerId.Value, "USD", usdBalance.Value, IsBlocked: false),
+        };
+
+        _bulkWalletUpsert.ExecuteAsync(rows).GetAwaiter().GetResult();
+
+        _logger.LogInformation("Bulk upsert of {Count} wallets for player {PlayerId} committed", rows.Count, playerId);
+        Console.WriteLine("Bulk upsert committed (EUR + USD wallets).");
     }
 
     // Runs a wallet operation and turns any domain (WalletException) failure into a friendly message + log.

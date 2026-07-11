@@ -11,6 +11,9 @@ public interface IWalletRepository
 
     Wallet GetWallet(int playerId, Currency currency);
 
+    // Persist changes made to a wallet returned by GetWallet (e.g. by a funds strategy).
+    void Update(Wallet wallet);
+
     void UpdateBalance(int playerId, Currency currency, decimal newBalance);
 
     void Deposit(int playerId, Currency currency, decimal amount);
