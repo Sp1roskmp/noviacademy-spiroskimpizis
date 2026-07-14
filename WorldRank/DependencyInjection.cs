@@ -2,7 +2,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NLog.Extensions.Logging;
 using WorldRank.Application;
+using WorldRank.Application.Interfaces;
 using WorldRank.Infrastructure;
+using WorldRank.Infrastructure.Caching;
 
 namespace WorldRank;
 
@@ -22,6 +24,11 @@ public static class DependencyInjection
 
         services.AddApplication();
         services.AddInfrastructure(connectionString);
+
+        // Day 6: the services now cache through the ICache port; the console
+        // wires the same in-memory adapter the API uses.
+        services.AddMemoryCache();
+        services.AddSingleton<ICache, MemoryCacheStore>();
 
         return services;
     }

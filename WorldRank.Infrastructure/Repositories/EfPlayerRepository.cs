@@ -17,45 +17,41 @@ public class EfPlayerRepository : IPlayerRepository
         _logger = logger;
     }
 
-    public void AddPlayer(Player player)
+    public async Task AddPlayerAsync(Player player, CancellationToken ct = default)
     {
         _db.Players.Add(player);      // state: Added
-        _db.SaveChanges();            //  -> INSERT
-        _logger.LogInformation("Player {PlayerId} ({Name}) added with score {Score}", player.Id, player.Name, player.Score);
+        await _db.SaveChangesAsync(ct);            //  -> INSERT
     }
 
-    public IEnumerable<Player> GetAllPlayers()
+    public async Task<Player?> FindPlayerAsync(int playerId, CancellationToken ct = default)
     {
-        // Read-only query -> skip the change tracker
-        return _db.Players.AsNoTracking().ToList();
+        return await _db.Players.AsNoTracking().FirstOrDefaultAsync(p => p.Id == playerId, ct);
     }
 
-    public void DeletePlayer(int playerId)
+    public async Task<IEnumerable<Player>> GetAllPlayersAsync(CancellationToken ct = default)
     {
-        var player = _db.Players.FirstOrDefault(p => p.Id == playerId);
+        return await _db.Players.AsNoTracking().ToListAsync(ct);
+    }
+
+    public async Task DeletePlayerAsync(int playerId, CancellationToken ct = default) 
+    {
+        var player = await _db.Players.FirstOrDefaultAsync(p => p.Id == playerId, ct);
 
         if (player is null)
         {
-            _logger.LogWarning("Delete skipped: player {PlayerId} not found", playerId);
+            _logger.LogWarning("Delete skipped: {PlayerId} not found.", playerId);
             return;
         }
 
-        _db.Players.Remove(player);   // state: Deleted
-        _db.SaveChanges();            //  -> DELETE (wallets cascade)
-        _logger.LogInformation("Player {PlayerId} deleted", playerId);
+        _db.Players.Remove(player); // state: Deleted
+        await _db.SaveChangesAsync(ct); // -> DELETE
+        _logger.LogInformation("Player {PlayerId} deleted successfully.", playerId);
     }
 
-    public Player? FindPlayer(int playerId)
+    public async Task<IEnumerable<IGrouping<int, Player>>> GroupPlayersByScoreAsync(CancellationToken ct = default)
     {
-        return _db.Players.AsNoTracking().FirstOrDefault(p => p.Id == playerId);
-    }
-
-    public IEnumerable<IGrouping<int, Player>> GroupPlayersByScore()
-    {
-        // Materialise first (ToList), then group in memory — grouping into
-        // IGrouping<,> has no direct SQL translation without an aggregate.
-        return _db.Players.AsNoTracking()
-            .ToList()
+        var players = await _db.Players.AsNoTracking().ToListAsync(ct);
+        return players
             .GroupBy(player => player.Score)
             .OrderByDescending(group => group.Key);
     }

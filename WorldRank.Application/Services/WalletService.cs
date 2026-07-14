@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using WorldRank.Application.Interfaces;
 using WorldRank.Application.Strategies;
 using WorldRank.Domain.Entities;
+using WorldRank.Domain.Enums;
 using WorldRank.Domain.Exceptions;
 
 namespace WorldRank.Application.Services;
@@ -11,6 +12,7 @@ public class WalletService
     private readonly IWalletRepository _walletRepository;
     private readonly IPlayerRepository _playerRepository;
     private readonly IBulkWalletUpsert _bulkWalletUpsert;
+    private readonly ICache _cache;
     private readonly ILogger<WalletService> _logger;
     private readonly IReadOnlyDictionary<FundsOperation, IFundsStrategy> _fundsStrategies;
 
@@ -18,12 +20,14 @@ public class WalletService
         IWalletRepository walletRepository,
         IPlayerRepository playerRepository,
         IBulkWalletUpsert bulkWalletUpsert,
+        ICache cache,
         IEnumerable<IFundsStrategy> strategies,
         ILogger<WalletService> logger)
     {
         _walletRepository = walletRepository;
         _playerRepository = playerRepository;
         _bulkWalletUpsert = bulkWalletUpsert;
+        _cache = cache;
         _logger = logger;
 
         // Index every registered strategy by the operation it implements.
@@ -46,11 +50,11 @@ public class WalletService
 
         try
         {
-            if (_playerRepository.FindPlayer(playerId.Value) is null)
+            if (_playerRepository.FindPlayerAsync(playerId.Value).GetAwaiter().GetResult() == null)
                 throw new PlayerNotFoundException(playerId.Value);
 
             var wallet = new Wallet(playerId.Value, currency.Value, balance.Value);
-            _walletRepository.Add(wallet);
+            _walletRepository.AddAsync(wallet).GetAwaiter().GetResult();
             Console.WriteLine("Wallet added successfully.");
         }
         catch (PlayerNotFoundException ex)
@@ -71,7 +75,7 @@ public class WalletService
         if (playerId is null)
             return;
 
-        var wallets = _walletRepository.GetAllWalletsByPlayerId(playerId.Value);
+        var wallets = _walletRepository.GetAllWalletsByPlayerId(playerId.Value).GetAwaiter().GetResult();
 
         if (wallets.Count == 0)
         {
@@ -99,7 +103,7 @@ public class WalletService
 
         RunWalletOperation(() =>
         {
-            _walletRepository.Deposit(playerId.Value, currency.Value, amount.Value);
+            _walletRepository.DepositAsync(playerId.Value, currency.Value, amount.Value).GetAwaiter().GetResult();
             Console.WriteLine("Deposit successful.");
         });
     }
@@ -120,7 +124,7 @@ public class WalletService
 
         RunWalletOperation(() =>
         {
-            _walletRepository.Withdraw(playerId.Value, currency.Value, amount.Value);
+            _walletRepository.WithdrawAsync(playerId.Value, currency.Value, amount.Value).GetAwaiter().GetResult();
             Console.WriteLine("Withdrawal successful.");
         });
     }
@@ -137,7 +141,7 @@ public class WalletService
 
         RunWalletOperation(() =>
         {
-            _walletRepository.Block(playerId.Value, currency.Value);
+            _walletRepository.BlockAsync(playerId.Value, currency.Value).GetAwaiter().GetResult();
             Console.WriteLine("Wallet blocked.");
         });
     }
@@ -154,7 +158,7 @@ public class WalletService
 
         RunWalletOperation(() =>
         {
-            _walletRepository.Unblock(playerId.Value, currency.Value);
+            _walletRepository.UnblockAsync(playerId.Value, currency.Value).GetAwaiter().GetResult();
             Console.WriteLine("Wallet unblocked.");
         });
     }
@@ -175,7 +179,7 @@ public class WalletService
 
         RunWalletOperation(() =>
         {
-            _walletRepository.UpdateBalance(playerId.Value, currency.Value, newBalance.Value);
+            _walletRepository.UpdateBalanceAsync(playerId.Value, currency.Value, newBalance.Value).GetAwaiter().GetResult();
             Console.WriteLine("Balance updated.");
         });
     }
@@ -203,9 +207,9 @@ public class WalletService
 
         RunWalletOperation(() =>
         {
-            var wallet = _walletRepository.GetWallet(playerId.Value, currency.Value);
+            var wallet = _walletRepository.GetWalletAsync(playerId.Value, currency.Value).GetAwaiter().GetResult();
             strategy.Execute(wallet, amount.Value);
-            _walletRepository.Update(wallet); // persist the strategy's mutation
+            _walletRepository.UpdateAsync(wallet).GetAwaiter().GetResult(); // persist the strategy's mutation
             _logger.LogInformation("Applied {Strategy} of {Amount} to player {PlayerId} {Currency} wallet (balance {Balance})",
                 strategy.GetType().Name, amount, playerId, currency, wallet.Balance);
             Console.WriteLine($"{operation} operation applied.");
@@ -218,7 +222,7 @@ public class WalletService
         if (playerId is null)
             return;
 
-        if (_playerRepository.FindPlayer(playerId.Value) is null)
+        if (_playerRepository.FindPlayerAsync(playerId.Value).GetAwaiter().GetResult() is null)
         {
             Console.WriteLine("No player found.");
             return;
@@ -258,5 +262,52 @@ public class WalletService
             _logger.LogWarning(ex, "Wallet operation failed");
             Console.WriteLine($"Error: {ex.Message}");
         }
+    }
+
+    private static string WalletKey(int playerId, Currency currency) => $"wallet:{playerId}:{currency}";
+    private static string WalletListKey(int playerId) => $"wallets:{playerId}";
+
+    // CACHE-ASIDE read: cache -> miss -> DB -> populate (60s TTL).
+    public async Task<Wallet?> GetWalletAsync(int playerId, Currency currency, CancellationToken ct = default)
+    {
+        var key = WalletKey(playerId, currency);
+
+        var cached = await _cache.GetAsync<Wallet>(key, ct);
+        if (cached is not null)
+        {
+            _logger.LogInformation("Cache HIT for {Key}", key);
+            return cached;
+        }
+
+        _logger.LogInformation("Cache MISS for {Key} — querying the database", key);
+        var wallet = (await _walletRepository.GetAllWalletsByPlayerId(playerId, ct))
+            .FirstOrDefault(w => w.Currency == currency);
+
+        if (wallet is not null)
+            await _cache.SetAsync(key, wallet, TimeSpan.FromSeconds(60), ct);
+
+        return wallet;
+    }
+
+    // WRITE-THROUGH: every write invalidates the entry AND the list that contains it.
+    public async Task CreateWalletAsync(int playerId, Currency currency, decimal initialBalance, CancellationToken ct = default)
+    {
+        if (await _playerRepository.FindPlayerAsync(playerId, ct) is null)
+            throw new PlayerNotFoundException(playerId);
+
+        await _walletRepository.AddAsync(new Wallet(playerId, currency, initialBalance), ct);
+
+        await _cache.RemoveAsync(WalletKey(playerId, currency), ct);
+        await _cache.RemoveAsync(WalletListKey(playerId), ct);
+    }
+
+    public async Task<Wallet> DepositAsync(int playerId, Currency currency, decimal amount, CancellationToken ct = default)
+    {
+        await _walletRepository.DepositAsync(playerId, currency, amount, ct);
+
+        await _cache.RemoveAsync(WalletKey(playerId, currency), ct);
+        await _cache.RemoveAsync(WalletListKey(playerId), ct);
+
+        return await _walletRepository.GetWalletAsync(playerId, currency, ct);
     }
 }

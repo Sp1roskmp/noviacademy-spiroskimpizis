@@ -5,22 +5,22 @@ namespace WorldRank.Application.Interfaces;
 
 public interface IWalletRepository
 {
-    void Add(Wallet wallet);
+    Task AddAsync(Wallet wallet, CancellationToken ct = default);
 
-    List<Wallet> GetAllWalletsByPlayerId(int playerId);
+    Task<List<Wallet>> GetAllWalletsByPlayerId(int playerId, CancellationToken ct = default);
 
-    Wallet GetWallet(int playerId, Currency currency);
+    Task <Wallet> GetWalletAsync(int playerId, Currency currency, CancellationToken ct = default);
 
     // Persist changes made to a wallet returned by GetWallet (e.g. by a funds strategy).
-    void Update(Wallet wallet);
+    Task UpdateAsync(Wallet wallet, CancellationToken ct = default);
 
-    void UpdateBalance(int playerId, Currency currency, decimal newBalance);
+    Task UpdateBalanceAsync(int playerId, Currency currency, decimal newBalance, CancellationToken ct = default);
 
-    void Deposit(int playerId, Currency currency, decimal amount);
+    Task DepositAsync(int playerId, Currency currency, decimal amount, CancellationToken ct = default);
 
-    void Withdraw(int playerId, Currency currency, decimal amount);
+    Task WithdrawAsync(int playerId, Currency currency, decimal amount, CancellationToken ct = default);
 
-    void Block(int playerId, Currency currency);
+    Task BlockAsync(int playerId, Currency currency, CancellationToken ct = default);
 
-    void Unblock(int playerId, Currency currency);
+    Task UnblockAsync(int playerId, Currency currency, CancellationToken ct = default);
 }
