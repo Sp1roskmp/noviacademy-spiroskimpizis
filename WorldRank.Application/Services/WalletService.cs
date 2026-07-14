@@ -310,4 +310,22 @@ public class WalletService
 
         return await _walletRepository.GetWalletAsync(playerId, currency, ct);
     }
+
+    // WRITE-THROUGH: strategy mutation persists via the repository, then the cached
+    // entry and the player's list entry are invalidated (same rule as every write).
+    public async Task<Wallet> ApplyStrategyAsync(int playerId, Currency currency, decimal amount,
+        IFundsStrategy strategy, CancellationToken ct = default)
+    {
+        var wallet = await _walletRepository.GetWalletAsync(playerId, currency, ct); // tracked
+        strategy.Execute(wallet, amount);
+        await _walletRepository.UpdateAsync(wallet, ct);
+
+        await _cache.RemoveAsync(WalletKey(playerId, currency), ct);
+        await _cache.RemoveAsync(WalletListKey(playerId), ct);
+
+        _logger.LogInformation("Applied {Strategy} of {Amount} to player {PlayerId} {Currency} wallet (balance {Balance})",
+            strategy.GetType().Name, amount, playerId, currency, wallet.Balance);
+
+        return wallet;
+    }
 }

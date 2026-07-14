@@ -1,12 +1,18 @@
 using System.Text.Json.Serialization;
+using Autofac;
+using Autofac.Extensions.DependencyInjection;
 using NLog.Extensions.Logging;
+using WorldRank.Application;
 using WorldRank.Application.Interfaces;
-using WorldRank.Application.Services;
-using WorldRank.Application.Strategies;
 using WorldRank.Infrastructure;
 using WorldRank.Infrastructure.Caching;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Autofac replaces the built-in container (it absorbs every builder.Services.* registration)
+// so the keyed strategy registrations + IIndex<,> lookup become available.
+builder.Host.UseServiceProviderFactory(new AutofacServiceProviderFactory());
+builder.Host.ConfigureContainer<ContainerBuilder>(b => b.RegisterModule(new ApplicationModule()));
 
 builder.Logging.ClearProviders();
 builder.Logging.AddNLog("nlog.config");
@@ -19,12 +25,9 @@ builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<ICache, MemoryCacheStore>();
 
-// The services own the caching (cache-aside + write-through); controllers stay thin.
-builder.Services.AddScoped<PlayerService>();
-builder.Services.AddScoped<WalletService>();
-builder.Services.AddSingleton<IFundsStrategy, AddFundsStrategy>();
-builder.Services.AddSingleton<IFundsStrategy, SubtractFundsStrategy>();
-builder.Services.AddSingleton<IFundsStrategy, ForceSubtractFundsStrategy>();
+// Registers MediatR (handlers + logging behavior), the funds strategies, and the
+// PlayerService/WalletService the handlers delegate to. Controllers stay thin (ISender).
+builder.Services.AddApplication();
 
 builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
