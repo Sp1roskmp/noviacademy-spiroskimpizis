@@ -18,9 +18,11 @@ public static class DependencyInjection
         // EF Core repositories replace the in-memory ones — Application and Domain unchanged.
         services.AddScoped<IPlayerRepository, EfPlayerRepository>();
         services.AddScoped<IWalletRepository, EfWalletRepository>();
+        services.AddScoped<IRateRepository, EfRateRepository>();
 
-        // Dapper MERGE upsert opens its own connection per call.
+        // Dapper MERGE upserts open their own connection per call.
         services.AddSingleton<IBulkWalletUpsert>(new BulkWalletUpsert(connectionString));
+        services.AddSingleton<IBulkRateUpsert>(new BulkRateUpsert(connectionString));
 
         return services;
     }

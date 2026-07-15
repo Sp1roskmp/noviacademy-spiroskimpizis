@@ -10,6 +10,7 @@ public class WorldRankDbContext : DbContext
     // Each DbSet<T> is a table you query with LINQ
     public DbSet<Player> Players => Set<Player>();
     public DbSet<Wallet> Wallets => Set<Wallet>();
+    public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -34,6 +35,15 @@ public class WorldRankDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(w => w.PlayerId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ExchangeRate>(e =>
+        {
+            e.ToTable("ExchangeRates");
+            // One row per currency - the sync job's MERGE updates it in place.
+            e.HasKey(r => r.Currency);
+            e.Property(r => r.Currency).HasConversion<string>().HasMaxLength(10);
+            e.Property(r => r.Rate).HasColumnType("decimal(18,6)");
         });
     }
 }
