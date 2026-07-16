@@ -86,3 +86,7 @@ if (app.Environment.IsDevelopment())
 
 app.MapControllers();
 app.Run();
+
+// Makes the implicit top-level-statements Program class visible to
+// WebApplicationFactory<Program> in the integration tests.
+public partial class Program { }
